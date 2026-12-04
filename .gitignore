@@ -1,0 +1,15 @@
+node_modules/
+release/
+captures/
+dist/
+*.log
+.DS_Store
+
+# أسرار التوقيع وبيانات الاعتماد — لا تُرفع أبدًا
+.env
+.env.*
+*.pfx
+*.p12
+*.token
+*.key
+secrets.json

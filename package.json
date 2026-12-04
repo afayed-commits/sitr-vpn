@@ -1,0 +1,33 @@
+{
+  "name": "sitr-vpn",
+  "productName": "سِتر",
+  "version": "1.0.0",
+  "description": "سِتر — عميل VPN عربي أصلي بواجهة من اليمين إلى اليسار، يدعم WireGuard وOpenVPN والوكيل الآمن.",
+  "author": "Sitr",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/afayed-commits/sitr-vpn.git"
+  },
+  "homepage": "https://github.com/afayed-commits/sitr-vpn#readme",
+  "bugs": {
+    "url": "https://github.com/afayed-commits/sitr-vpn/issues"
+  },
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "smoke": "electron . --smoke",
+    "test": "node tests/run.mjs",
+    "icons": "electron scripts/make-icons.js",
+    "pack": "electron-builder --win --x64 --dir",
+    "build": "electron-builder --win --x64",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "@fontsource/cairo": "^5.0.0",
+    "@fontsource/tajawal": "^5.0.0",
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  }
+}

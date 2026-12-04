@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "note": "محرّكات VPN مدمجة داخل مثبّت سِتر. لا تُعدَّل الملفات الثنائية.",
+  "engines": {
+    "wireguard": {
+      "name": "WireGuard for Windows",
+      "version": "1.1.1",
+      "architecture": "amd64",
+      "license": "MIT",
+      "executables": ["wireguard.exe", "wg.exe"],
+      "source": "https://git.zx2c4.com/wireguard-windows/",
+      "binary": "https://download.wireguard.com/windows-client/wireguard-amd64-1.1.1.msi",
+      "notes": "يعتمد wireguard.exe على مشغّل WireGuardNT المضمّن في موارده، لذلك لا يحتاج تثبيت MSI منفصل."
+    },
+    "openvpn": {
+      "name": "OpenVPN Community",
+      "version": "2.6.19",
+      "architecture": "amd64",
+      "license": "GPL-2.0",
+      "executables": ["openvpn.exe", "tapctl.exe"],
+      "source": "https://github.com/OpenVPN/openvpn/tree/v2.6.19",
+      "binary": "https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.19-I001-amd64.msi",
+      "driver": "tap-windows6 9.27.0",
+      "driverLicense": "GPL-2.0",
+      "driverSource": "https://github.com/OpenVPN/tap-windows6",
+      "driverBinary": "https://github.com/OpenVPN/tap-windows6/releases/download/9.27.0/dist.win10.zip",
+      "notes": "يُنشئ سِتر محوّل TAP باسم SITR TAP عبر tapctl، ويثبّت مشغّل tap-windows6 المدمج عبر pnputil عند أول اتصال. يعمل مع --windows-driver tap-windows6 --disable-dco."
+    }
+  }
+}

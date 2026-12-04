@@ -1,0 +1,41 @@
+appId: app.sitr.vpn
+productName: سِتر
+copyright: حقوق النشر © 2026 سِتر
+directories:
+  output: release
+  buildResources: build
+files:
+  - package.json
+  - src/**/*
+  - build/icon.png
+  - "!**/*.map"
+  - "!**/node_modules/@fontsource/**"
+asar: true
+compression: maximum
+extraResources:
+  - from: vendor/engines
+    to: engines
+    filter:
+      - "**/*"
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: "Sitr-VPN-${version}-${arch}.${ext}"
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: سِتر VPN
+  installerLanguages: [ar_SA, en_US]
+  language: "1053"
+  deleteAppDataOnUninstall: false
+  artifactName: "Sitr-VPN-Setup-${version}.${ext}"
+portable:
+  artifactName: "Sitr-VPN-Portable-${version}.${ext}"
