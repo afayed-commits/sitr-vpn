@@ -10,6 +10,7 @@ const {
 const {
   getPublicGeo, getTrace, pingMany, dnsCheck, downloadSpeed, latencyTo, fetchText,
 } = require('./network');
+const { PASSWORD_MASK } = require('./secureStorage');
 
 const VPNGATE_URL = 'https://www.vpngate.net/api/iphone/';
 
@@ -132,7 +133,7 @@ class Services extends EventEmitter {
   publicServers() {
     return this.store.get().servers.map((server) => ({
       ...server,
-      password: server.password ? '••••••••' : '',
+      password: server.password ? PASSWORD_MASK : '',
       hasPassword: Boolean(server.password),
       latency: this.latency[server.id] || null,
     }));
@@ -230,7 +231,7 @@ class Services extends EventEmitter {
     if (protocol === 'proxy') {
       const parsed = parseProxyUrl(
         payload.username
-          ? `http://${payload.username}:${payload.password}@${payload.host}:${payload.port}`
+          ? `http://${encodeURIComponent(payload.username)}:${encodeURIComponent(payload.password || '')}@${payload.host}:${payload.port}`
           : `${payload.host}:${payload.port}`
       );
       if (!parsed.ok) return { ok: false, error: parsed.error };
@@ -276,7 +277,7 @@ class Services extends EventEmitter {
         note: `WireGuard • ${parsed.value.peers} peer`,
       });
       this.broadcast('servers:changed', this.publicServers());
-      return { ok: true, server, parsed: { ...parsed.value, raw: undefined } };
+      return { ok: true, server: { ...server, password: '' }, parsed: { ...parsed.value, raw: undefined } };
     }
     if (kind === 'openvpn') {
       const parsed = validateOpenVpnConfig(text);
@@ -296,7 +297,7 @@ class Services extends EventEmitter {
         note: `OpenVPN • ${parsed.value.proto.toUpperCase()}`,
       });
       this.broadcast('servers:changed', this.publicServers());
-      return { ok: true, server, parsed: { ...parsed.value, raw: undefined } };
+      return { ok: true, server: { ...server, password: '' }, parsed: { ...parsed.value, raw: undefined } };
     }
     return { ok: false, error: 'نوع الملف غير مدعوم' };
   }

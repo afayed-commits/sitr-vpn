@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { readJsonSafe, writeFileAtomic, uuid } = require('./util');
+const { encryptSecret, isEncrypted, PASSWORD_MASK } = require('./secureStorage');
 
 const SCHEMA_VERSION = 1;
 
@@ -116,12 +117,34 @@ class Store extends EventEmitter {
         }
       }
       this.state = defaultState();
-      this.saveNow();
     } else {
       this.state = coerceState(raw);
     }
     this._loaded = true;
+    const migrated = this.migrateStoredSecrets();
+    if (raw === null || migrated) this.saveNow();
     return this.state;
+  }
+
+  /**
+   * ترحيل كلمات السر القديمة (نص عادي) إلى الصيغة المشفرة. يُستدعى مرة واحدة
+   * عند التحميل؛ إذا لم يكن التشفير متاحًا (اختبارات node) تبقى القيم كما هي
+   * ولا يُعاد حفظ الملف.
+   */
+  migrateStoredSecrets() {
+    let migrated = false;
+    for (const server of this.state.servers || []) {
+      if (!server || typeof server !== 'object') continue;
+      const password = server.password;
+      if (typeof password === 'string' && password.length > 0 && !isEncrypted(password)) {
+        const encrypted = encryptSecret(password);
+        if (encrypted !== password) {
+          server.password = encrypted;
+          migrated = true;
+        }
+      }
+    }
+    return migrated;
   }
 
   get() {
@@ -159,7 +182,9 @@ class Store extends EventEmitter {
       protocol: ['wireguard', 'openvpn', 'proxy'].includes(server.protocol) ? server.protocol : 'proxy',
       configPath: String(server.configPath || ''),
       username: String(server.username || ''),
-      password: String(server.password || ''),
+      // تُحفظ كلمة السر مشفرة دائمًا في state (انظر secureStorage.js)؛
+      // لا يصل نص عادي أبدًا إلى saveNow().
+      password: encryptSecret(String(server.password || '')),
       favorite: Boolean(server.favorite),
       builtin: false,
       note: String(server.note || '').slice(0, 240),
@@ -186,7 +211,12 @@ class Store extends EventEmitter {
       protocol: patch.protocol !== undefined ? patch.protocol : server.protocol,
       configPath: patch.configPath !== undefined ? String(patch.configPath) : server.configPath,
       username: patch.username !== undefined ? String(patch.username) : server.username,
-      password: patch.password !== undefined ? String(patch.password) : server.password,
+      // إذا عاد قناع العرض («••••••••») من نموذج التعديل، فهذا يعني أن
+      // المستخدم لم يغيّر كلمة السر — نُبقي المخزنة كما هي بدل استبدالها بالقناع.
+      password:
+        patch.password !== undefined && patch.password !== PASSWORD_MASK
+          ? encryptSecret(String(patch.password))
+          : server.password,
       note: patch.note !== undefined ? String(patch.note).slice(0, 240) : server.note,
       favorite: patch.favorite !== undefined ? Boolean(patch.favorite) : server.favorite,
     });

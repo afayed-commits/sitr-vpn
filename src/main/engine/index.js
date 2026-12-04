@@ -7,6 +7,7 @@ const { WireGuardDriver } = require('./wireguard');
 const { OpenVpnDriver } = require('./openvpn');
 const { readProxySettings, applyProxy, restoreProxy } = require('./systemproxy');
 const { parseProxyUrl, uuid, sleep, formatBytes } = require('../util');
+const { decryptSecret } = require('../secureStorage');
 
 const STATES = ['disconnected', 'connecting', 'connected', 'disconnecting', 'error'];
 
@@ -35,6 +36,15 @@ function verifyProxy(port, timeout = 8000) {
     socket.once('timeout', () => finish(false, { error: 'انتهت مهلة التحقق' }));
     socket.once('error', (error) => finish(false, { error: error.message }));
   });
+}
+
+/**
+ * نسخة آمنة من كائن الخادم للواجهة: بلا كلمة سر أبدًا (النص العادي أو المشفر)،
+ * مع مؤشر `hasPassword` فقط. كل ما يعبر إلى الريندرر يمر من هنا.
+ */
+function publicServer(server) {
+  if (!server) return null;
+  return { ...server, password: '', hasPassword: Boolean(server.password) };
 }
 
 class ConnectionManager extends EventEmitter {
@@ -71,7 +81,7 @@ class ConnectionManager extends EventEmitter {
   setState(state, patch = {}) {
     if (!STATES.includes(state)) return;
     this.state = state;
-    const payload = { state, server: this.server, error: this.lastError, ...patch };
+    const payload = { state, server: publicServer(this.server), error: this.lastError, ...patch };
     this.logger.info('engine', `الحالة: ${state}`, {
       server: this.server?.name,
       error: this.lastError || undefined,
@@ -83,7 +93,7 @@ class ConnectionManager extends EventEmitter {
     const session = this.session ? this.sessionSnapshot() : null;
     return {
       state: this.state,
-      server: this.server,
+      server: publicServer(this.server),
       error: this.lastError,
       session,
       proxyPort: this.proxyPort,
@@ -167,7 +177,7 @@ class ConnectionManager extends EventEmitter {
         startedMs,
       };
       this.setState('connected');
-      this.emit('connected', { server, detail: result.detail });
+      this.emit('connected', { server: publicServer(server), detail: result.detail });
       return { ok: true, state: this.state, detail: result.detail };
     } catch (error) {
       this.lastError = error.message;
@@ -182,9 +192,13 @@ class ConnectionManager extends EventEmitter {
     if (server.builtin) {
       upstream = null;
     } else {
+      // فك تشفير كلمة السر وقت الاستخدام فقط؛ القيمة المخزنة في state
+      // تبقى مشفرة ولا تُستبدل أبدًا بالنص العادي. الترميز مهم لأن كلمة
+      // سر فيها @ أو : كانت ستكسر تحليل العنوان.
+      const password = decryptSecret(server.password);
       const parsed = parseProxyUrl(
         server.username
-          ? `${server.protocol === 'proxy' ? 'http' : server.protocol}://${server.username}:${server.password}@${server.host}:${server.port}`
+          ? `${server.protocol === 'proxy' ? 'http' : server.protocol}://${encodeURIComponent(server.username)}:${encodeURIComponent(password)}@${server.host}:${server.port}`
           : `${server.host}:${server.port}`
       );
       if (!parsed.ok) return { ok: false, error: parsed.error };
