@@ -226,6 +226,94 @@ test('الحفظ والتحميل يحفظان البيانات ويصلحان �
   assert.ok(fs.readdirSync(broken).some((name) => name.startsWith('sitr-state.json.corrupt-')));
 });
 
+group('secureStorage');
+test('كلمات السر تُشفَّر عند الحفظ وتُفك عند الاستخدام ولا تظهر بنص عادي', async () => {
+  const secure = load('src/main/secureStorage.js');
+  // safeStorage مزيّف بتحويل عكسي بسيط على مستوى البايت (آمن لأي UTF-8).
+  const fakeSafeStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: (text) => {
+      const buf = Buffer.from(text, 'utf8');
+      for (let i = 0; i < buf.length; i += 1) buf[i] ^= 0xa5;
+      return buf;
+    },
+    decryptString: (buffer) => {
+      const buf = Buffer.from(buffer);
+      for (let i = 0; i < buf.length; i += 1) buf[i] ^= 0xa5;
+      return buf.toString('utf8');
+    },
+  };
+  secure.configureSecureStorage({ safeStorage: fakeSafeStorage });
+  assert.equal(secure.isEncryptionAvailable(), true);
+
+  const secret = 'p@ss-w0rd-كلمة-سر-🔑';
+  const encrypted = secure.encryptSecret(secret);
+  assert.ok(encrypted.startsWith('enc:v1:'));
+  assert.ok(!encrypted.includes(secret));
+  assert.equal(secure.decryptSecret(encrypted), secret);
+
+  // الفاضي يفضل فاضي
+  assert.equal(secure.encryptSecret(''), '');
+  assert.equal(secure.decryptSecret(''), '');
+
+  // قيمة قديمة بلا بادئة تُعامَل كنص عادي (مسار الترحيل)
+  assert.equal(secure.decryptSecret('legacy-plain'), 'legacy-plain');
+
+  // فشل فك التشفير يرجع '' من غير ما يرمي
+  secure.configureSecureStorage({
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString: () => { throw new Error('nope'); },
+      decryptString: () => { throw new Error('nope'); },
+    },
+  });
+  assert.equal(secure.decryptSecret('enc:v1:AAAA'), '');
+  secure.configureSecureStorage({ safeStorage: fakeSafeStorage });
+
+  // التخزين: لا نص عادي في الملف، والتصدير نظيف، والتحديث بالقناع لا يفسد
+  const target = dir('secure-store');
+  const store = new Store(target);
+  store.load();
+  const added = store.addServer({
+    name: 'خادم مشفر', host: 'proxy.test', port: 3128, protocol: 'proxy',
+    username: 'user', password: secret,
+  });
+  store.saveNow();
+  const written = fs.readFileSync(path.join(target, 'sitr-state.json'), 'utf8');
+  assert.ok(!written.includes(secret), 'password must not appear in plaintext on disk');
+  assert.ok(written.includes('enc:v1:'));
+  assert.equal(secure.decryptSecret(store.getServer(added.id).password), secret);
+  assert.ok(!JSON.stringify(store.exportData()).includes(secret));
+
+  store.updateServer(added.id, { password: secure.PASSWORD_MASK });
+  assert.equal(secure.decryptSecret(store.getServer(added.id).password), secret);
+  store.updateServer(added.id, { password: 'new-pass' });
+  assert.equal(secure.decryptSecret(store.getServer(added.id).password), 'new-pass');
+  store.updateServer(added.id, { password: '' });
+  assert.equal(store.getServer(added.id).password, '');
+
+  // الترحيل: ملف قديم فيه نص عادي يتحول لمشفّر عند التحميل، ولا يتشفّر مرتين
+  const legacyDir = dir('secure-migrate');
+  fs.writeFileSync(
+    path.join(legacyDir, 'sitr-state.json'),
+    JSON.stringify({
+      schemaVersion: 1,
+      servers: [
+        { id: 'legacy-1', name: 'قديم', host: 'h', port: 8080, protocol: 'proxy', username: 'u', password: 'legacy-plain', builtin: false },
+      ],
+    }),
+    'utf8'
+  );
+  const migrated = new Store(legacyDir);
+  migrated.load();
+  const afterMigration = fs.readFileSync(path.join(legacyDir, 'sitr-state.json'), 'utf8');
+  assert.ok(!afterMigration.includes('legacy-plain'));
+  assert.equal(secure.decryptSecret(migrated.getServer('legacy-1').password), 'legacy-plain');
+  const reopened = new Store(legacyDir);
+  reopened.load();
+  assert.equal(secure.decryptSecret(reopened.getServer('legacy-1').password), 'legacy-plain');
+});
+
 group('logger');
 test('فلترة المستوى والبحث وترتيب الأحدث أولًا', () => {
   const logger = new Logger({ dir: dir('logs'), maxEntries: 50 });
