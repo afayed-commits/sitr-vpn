@@ -12,6 +12,7 @@ const { KillSwitch } = require('./killswitch');
 const { WifiMonitor } = require('./wifi');
 const { Services } = require('./services');
 const { isElevated, formatBytes } = require('./util');
+const { configureSecureStorage } = require('./secureStorage');
 
 const SMOKE = process.argv.includes('--smoke');
 const CAPTURE_INDEX = process.argv.findIndex((arg) => arg.startsWith('--capture'));
@@ -60,6 +61,9 @@ if (!SMOKE) {
 }
 
 const logger = new Logger({ dir: path.join(userDataDir, 'logs') });
+// ربط مسجّل التطبيق بطبقة التشفير قبل تحميل المتجر، ليصل تحذير الاحتياطي
+// (غياب safeStorage) إلى السجل بدل console فقط.
+configureSecureStorage({ logger });
 const store = new Store(userDataDir);
 store.load();
 const sampler = new NetworkSampler(logger);
@@ -299,7 +303,8 @@ const METHODS = {
     const server = store.updateServer(id, patch);
     if (server) {
       services.broadcast('servers:changed', services.publicServers());
-      return { ok: true, server };
+      // لا تعود كلمة السر (نصًا أو مشفرة) إلى الواجهة أبدًا.
+      return { ok: true, server: { ...server, password: '' } };
     }
     return { ok: false, error: 'تعذّر تحديث الخادم' };
   },
